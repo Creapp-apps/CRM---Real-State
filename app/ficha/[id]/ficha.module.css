@@ -560,6 +560,9 @@
   .loc { flex-direction: column; align-items: flex-start; }
   .footTop { flex-direction: column; align-items: flex-start; gap: 18px; }
   .footContact { text-align: left; }
+  /* Menú Compartir: se ancla a la barra (no al botón) para no salirse por la izquierda. */
+  .shareWrap { position: static; }
+  .shareMenu { top: calc(100% + 4px); left: 12px; right: 12px; min-width: 0; }
 }
 
 /* ---------- IMPRESIÓN / PDF (A4 dark fiel) ---------- */

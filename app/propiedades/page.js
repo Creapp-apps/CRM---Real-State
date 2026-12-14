@@ -8,7 +8,7 @@ import Footer from '@/components/layout/Footer';
 import PropertyCard from '@/components/properties/PropertyCard';
 import AnimatedSection from '@/components/ui/AnimatedSection';
 import GlassSelect from '@/components/ui/GlassSelect';
-import { MOCK_PROPERTIES, filterProperties, sortProperties } from '@/lib/mockData';
+import { filterProperties, sortProperties } from '@/lib/mockData';
 import { nonNegativeProps } from '@/lib/numberInput';
 import styles from './page.module.css';
 
@@ -172,6 +172,7 @@ function CatalogContent() {
 
   const [properties, setProperties] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [filters, setFilters] = useState({
     operation: initialOperation,
     type: initialType,
@@ -189,19 +190,12 @@ function CatalogContent() {
       try {
         setLoading(true);
         const res = await fetch('/api/properties');
-        if (res.ok) {
-          const data = await res.json();
-          if (data.properties && data.properties.length > 0) {
-            setProperties(data.properties);
-          } else {
-            setProperties(MOCK_PROPERTIES);
-          }
-        } else {
-          setProperties(MOCK_PROPERTIES);
-        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        setProperties(data.properties || []);
       } catch (err) {
         console.error('Error fetching properties:', err);
-        setProperties(MOCK_PROPERTIES);
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
@@ -379,8 +373,8 @@ function CatalogContent() {
                   <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                   <line x1="8" y1="11" x2="14" y2="11"/>
                 </svg>
-                <h3>No encontramos propiedades</h3>
-                <p>Probá ajustando los filtros para ver más resultados.</p>
+                <h3>{loadError ? 'No pudimos cargar el catálogo' : 'No encontramos propiedades'}</h3>
+                <p>{loadError ? 'Volvé a intentarlo en unos minutos.' : 'Probá ajustando los filtros para ver más resultados.'}</p>
                 <button className="btn btn-secondary" onClick={() => setFilters({})}>
                   Limpiar filtros
                 </button>

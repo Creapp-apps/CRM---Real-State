@@ -26,6 +26,8 @@ export async function GET(request) {
   let all = [];
   for (let offset = 0; offset < HARD_MAX; offset += PAGE) {
     const res = await getMeliProperties({ status: 'active', limit: PAGE, offset });
+    // Si ML falla, avisamos: un 200 vacío se confunde con "no hay publicaciones".
+    if (res.error) return NextResponse.json({ error: 'MercadoLibre no disponible' }, { status: 502 });
     if (!res.properties.length) break;
     all = all.concat(res.properties);
     if (all.length >= (res.total || 0)) break;

@@ -9,7 +9,7 @@ import Footer from '@/components/layout/Footer';
 import AnimatedSection from '@/components/ui/AnimatedSection';
 import PropertyCard from '@/components/properties/PropertyCard';
 import MortgageCalculator from '@/components/properties/MortgageCalculator';
-import { MOCK_PROPERTIES, formatPrice } from '@/lib/mockData';
+import { formatPrice } from '@/lib/mockData';
 import styles from './page.module.css';
 
 export default function PropertyDetailPage() {
@@ -31,34 +31,15 @@ export default function PropertyDetailPage() {
       try {
         setLoading(true);
         const res = await fetch(`/api/properties?id=${params.id}`);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.property) {
-            setProperty(data.property);
-          } else {
-            // Fallback to MOCK_PROPERTIES
-            const mock = MOCK_PROPERTIES.find(p => p.id === params.id);
-            setProperty(mock || null);
-          }
-        } else {
-          const mock = MOCK_PROPERTIES.find(p => p.id === params.id);
-          setProperty(mock || null);
-        }
+        const data = res.ok ? await res.json() : {};
+        setProperty(data.property || null);
 
         // Fetch all properties to get similar ones
         const allRes = await fetch('/api/properties');
-        if (allRes.ok) {
-          const allData = await allRes.json();
-          const allProps = allData.properties || MOCK_PROPERTIES;
-          const sim = allProps.filter(p => String(p.id) !== String(params.id)).slice(0, 3);
-          setSimilarProperties(sim);
-        } else {
-          setSimilarProperties(MOCK_PROPERTIES.filter(p => p.id !== params.id).slice(0, 3));
-        }
+        const allData = allRes.ok ? await allRes.json() : {};
+        setSimilarProperties((allData.properties || []).filter(p => String(p.id) !== String(params.id)).slice(0, 3));
       } catch (err) {
         console.error('Error loading property detail:', err);
-        const mock = MOCK_PROPERTIES.find(p => p.id === params.id);
-        setProperty(mock || null);
       } finally {
         setLoading(false);
       }

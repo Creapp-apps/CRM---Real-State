@@ -10,35 +10,6 @@ import { formatPrice } from '@/lib/mockData';
 import styles from './FeaturedProperties.module.css';
 
 // Placeholder data — used as initial fallback while loading Tokko API
-const FALLBACK_FEATURED = [
-  {
-    id: '1',
-    title: 'Departamento Premium en Puerto Madero',
-    operation: 'Venta',
-    price: 'USD 320.000',
-    location: 'Puerto Madero, CABA',
-    bedrooms: 3,
-    bathrooms: 2,
-    area: '120 m²',
-    image: '/images/hero-bg.jpg',
-    description:
-      'Espectacular departamento de 3 ambientes con vista panorámica al río. Cocina integrada de primer nivel, pisos de porcelanato y ventanales de piso a techo. Incluye cochera cubierta y amenities premium: pileta climatizada, gimnasio, SUM y seguridad 24hs.',
-  },
-  {
-    id: '2',
-    title: 'Casa con Jardín en Nordelta',
-    operation: 'Venta',
-    price: 'USD 450.000',
-    location: 'Nordelta, Tigre',
-    bedrooms: 4,
-    bathrooms: 3,
-    area: '250 m²',
-    image: '/images/property-interior.jpg',
-    description:
-      'Hermosa casa con amplio jardín parquizado y pileta. Living-comedor con doble altura, suite principal con vestidor y jacuzzi. Barrio privado con seguridad las 24hs, acceso a laguna y club house. Ideal para familias que buscan calidad de vida.',
-  },
-];
-
 /* ── Icons ── */
 function LocationIcon() {
   return (
@@ -298,7 +269,7 @@ function ExpandedCard({ property, layoutId, onClose }) {
 /* ── Main Section ── */
 export default function FeaturedProperties() {
   const [active, setActive] = useState(null);
-  const [featuredList, setFeaturedList] = useState(FALLBACK_FEATURED);
+  const [featuredList, setFeaturedList] = useState([]);
   const layoutId = useId();
 
   useEffect(() => {
@@ -324,7 +295,7 @@ export default function FeaturedProperties() {
           }
         }
       } catch (err) {
-        console.error('Error fetching featured properties from Tokko:', err);
+        console.error('Error fetching featured properties from MercadoLibre:', err);
       }
     }
 
@@ -341,6 +312,9 @@ export default function FeaturedProperties() {
       document.body.style.overflow = 'auto';
     };
   }, [active]);
+
+  // Sin publicaciones reales no se muestra la sección (nunca datos de ejemplo).
+  if (!featuredList.length) return null;
 
   return (
     <section className={styles.section}>
