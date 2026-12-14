@@ -15,7 +15,7 @@ import styles from './page.module.css';
 function PropertyFilters({ filters, setFilters, resultCount, availableOptions }) {
   const options = useMemo(() => {
     return {
-      operations: ['Venta', 'Alquiler'],
+      operations: ['Venta', 'Alquiler', 'Temporario'],
       types: availableOptions?.types || ['Casa', 'Departamento', 'Terreno', 'PH', 'Local', 'Oficina'],
       neighborhoods: availableOptions?.neighborhoods || ['Buenos Aires', 'Costa Esmeralda', 'San Martín de los Andes', 'Nordelta', 'Palermo'],
     };
@@ -388,10 +388,16 @@ function CatalogContent() {
   );
 }
 
+// Remonta el catálogo cuando cambia la URL (ej. links del footer estando en /propiedades).
+function CatalogFromUrl() {
+  const searchParams = useSearchParams();
+  return <CatalogContent key={searchParams.toString()} />;
+}
+
 export default function PropiedadesPage() {
   return (
     <Suspense>
-      <CatalogContent />
+      <CatalogFromUrl />
     </Suspense>
   );
 }

@@ -4,8 +4,8 @@ import { CONTENT_DEFAULTS } from '@/lib/content/defaults';
 import styles from './Footer.module.css';
 
 const QUICK_LINKS = [
-  { href: '/propiedades?operation=venta', label: 'Propiedades en Venta' },
-  { href: '/propiedades?operation=alquiler', label: 'Alquileres' },
+  { href: '/propiedades?operacion=venta', label: 'Propiedades en Venta' },
+  { href: '/propiedades?operacion=alquiler', label: 'Alquileres' },
   { href: '/emprendimientos', label: 'Emprendimientos' },
   { href: '/tasar', label: 'Tasá tu Propiedad' },
   { href: '/servicios', label: 'Servicios' },

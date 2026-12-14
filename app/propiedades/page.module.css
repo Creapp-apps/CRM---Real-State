@@ -453,6 +453,9 @@
     bottom: 0;
     width: 100%;
     min-width: unset;
+    /* El desktop usa fit-content: con hijos absolutos el panel mediría 0 de alto. */
+    height: auto;
+    max-height: none;
     z-index: var(--z-modal);
     pointer-events: none;
     opacity: 0;
