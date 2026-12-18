@@ -6,19 +6,11 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { formatUSD } from '@/lib/tasacion-engine';
+import { normalizeComparable, pricePerM2, summarize, positionVsRange, MAX_COMPARABLES_FICHA } from '@/lib/comparables';
 
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
 const num = (n) => Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 });
-const isUrl = (s) => typeof s === 'string' && /^https?:\/\//i.test(s.trim());
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
-// Link al que apunta el comparable (el que cargó el tasador, o la dirección si pegó un link ahí).
-const compHref = (c) => c.link || (isUrl(c.direccion) ? c.direccion : null);
-// Título legible: la dirección si es texto; si es un link, un rótulo con el dominio.
-const compTitle = (c) => {
-  if (c.direccion && !isUrl(c.direccion)) return c.direccion;
-  const u = compHref(c);
-  return u ? `Ver aviso · ${hostOf(u)}` : 'Comparable';
-};
 
 export default function FichaTasacionPublica() {
   const { token } = useParams();
@@ -44,7 +36,9 @@ export default function FichaTasacionPublica() {
 
   const t = tas;
   const amenities = Array.isArray(t.amenities) ? t.amenities : [];
-  const comparables = Array.isArray(t.comparables) ? t.comparables : [];
+  const comparables = (Array.isArray(t.comparables) ? t.comparables : []).map(normalizeComparable).slice(0, MAX_COMPARABLES_FICHA);
+  const resumen = summarize(comparables);
+  const posicion = positionVsRange(t.valor_estimado_usd, t.superficie_cubierta || t.superficie_total, resumen);
   const hasRange = t.valor_min_usd != null && t.valor_max_usd != null;
   const car = [
     ['Tipo', t.tipo_propiedad],
@@ -103,14 +97,25 @@ export default function FichaTasacionPublica() {
         .tf-comps{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:10px}
         .tf-comp{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;display:block;color:inherit;text-decoration:none;transition:box-shadow .15s,border-color .15s}
         a.tf-comp:hover{border-color:var(--navy);box-shadow:0 6px 18px rgba(0,38,85,.14)}
-        .tf-comp .ph{height:74px;background:#e5e8ee;overflow:hidden}
-        .tf-comp .ph img{width:100%;height:100%;object-fit:cover;display:block}
-        .tf-comp .cb{padding:10px 12px}
-        .tf-comp h4{margin:0 0 2px;font-size:.82rem;overflow-wrap:anywhere;word-break:break-word}
-        .tf-comp .cm{font-size:.72rem;color:var(--muted);margin-bottom:8px}
-        .tf-comp .cp{font-weight:700;font-size:.92rem}
-        .tf-comp .cmm{font-size:.7rem;color:var(--gold-ink);font-weight:600}
-        .tf-comp .csrc{font-size:.64rem;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:.5px}
+        .tf-comp .ph{height:64px;background:linear-gradient(135deg,var(--navy),#0b3a73);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center}
+        .tf-comp .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+        .tf-comp .ph .pt{position:absolute;left:10px;top:10px;font-size:.6rem;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:#fff;background:rgba(0,38,85,.82);padding:3px 9px;border-radius:99px}
+        .tf-comp .cb{padding:12px 14px 14px}
+        .tf-comp h4{margin:0 0 2px;font-size:.84rem;overflow-wrap:anywhere;word-break:break-word}
+        .tf-comp .cm{font-size:.72rem;color:var(--muted);margin-bottom:8px;min-height:1em}
+        .tf-comp .cp{font-weight:700;font-size:1rem}
+        .tf-comp .cmm{font-size:.74rem;color:var(--gold-ink);font-weight:700}
+        .tf-comp .cn{font-size:.7rem;color:var(--muted);font-style:italic;margin-top:6px;line-height:1.4}
+        .tf-comp .cta{margin-top:10px;padding-top:9px;border-top:1px solid var(--line);font-size:.74rem;font-weight:700;color:var(--navy);display:flex;align-items:center;gap:4px}
+        .tf-comp .cta .host{display:none;margin-left:auto;font-weight:500;color:var(--muted)}
+        a.tf-comp:hover .cta{color:var(--gold-ink)}
+        .tf-sum{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0 8px}
+        .tf-sum>div{background:#f7f8fa;border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+        .tf-sum .k{font-size:.64rem;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);font-weight:600}
+        .tf-sum b{font-family:Fraunces,Georgia,serif;font-size:1.1rem;color:var(--navy)}
+        .tf-sum .r{font-size:.72rem;color:var(--muted)}
+        .tf-asof{font-size:.66rem;color:var(--muted);margin-bottom:6px}
+        @media(max-width:720px){.tf-comps,.tf-sum{grid-template-columns:1fr}}
         .tf-desc{font-size:.9rem;line-height:1.7;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;margin:0 0 28px}
         .tf-note{font-size:.72rem;color:var(--muted);line-height:1.6;background:#f7f8fa;border-left:3px solid var(--gold);padding:12px 16px;border-radius:0 8px 8px 0;margin:22px 0 4px}
         .tf-foot{background:var(--navy);color:#fff;margin-top:26px;padding:22px 44px;display:flex;justify-content:space-between;align-items:center;font-size:.76rem}
@@ -121,6 +126,8 @@ export default function FichaTasacionPublica() {
         @media print{
           .tf-wrap{background:#fff;padding:0}
           .tf-bar{display:none}
+          .tf-comp .cta .host{display:inline}.tf-comp .cta .ar{display:none}
+          .tf-comp{break-inside:avoid}
           .tf-sheet{box-shadow:none;max-width:none;width:auto;border-radius:0}
           @page{size:A4;margin:0}
         }
@@ -186,33 +193,53 @@ export default function FichaTasacionPublica() {
               <>
                 <div className="tf-label">Comparables de mercado</div>
                 <div className="tf-comps">
-                  {comparables.slice(0, 3).map((c, i) => {
-                    const href = compHref(c);
-                    const Card = href ? 'a' : 'div';
-                    const linkProps = href ? { href, target: '_blank', rel: 'noopener noreferrer' } : {};
+                  {comparables.map((c, i) => {
+                    const Card = c.link ? 'a' : 'div';
+                    const linkProps = c.link ? { href: c.link, target: '_blank', rel: 'noopener noreferrer' } : {};
+                    const ppm = pricePerM2(c);
                     return (
                       <Card className="tf-comp" key={i} {...linkProps}>
                         <div className="ph">
-                          <img src={c.foto || '/comparable-ph.svg'} alt=""
-                            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = '/comparable-ph.svg'; }} />
+                          {c.foto && <img src={c.foto} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+                          <span className="pt">{c.portal.label}</span>
                         </div>
                         <div className="cb">
-                          <h4>{compTitle(c)}</h4>
-                          <div className="cm">{[c.tipo, c.m2 ? `${num(c.m2)} m²` : null, c.ambientes ? `${c.ambientes} amb.` : null].filter(Boolean).join(' · ')}</div>
+                          <h4>{c.titulo || `Publicación en ${c.portal.label}`}</h4>
+                          <div className="cm">{[c.m2 ? `${num(c.m2)} m²` : null, c.ambientes ? `${c.ambientes} amb.` : null].filter(Boolean).join(' · ') || ' '}</div>
                           {c.precio ? <div className="cp">{formatUSD(c.precio)}</div> : null}
-                          {c.m2 && c.precio ? <div className="cmm">{num(Math.round(c.precio / c.m2))} / m²</div> : null}
-                          {c.fuente ? <div className="csrc">{c.fuente}{href ? ' ↗' : ''}</div> : null}
+                          {ppm ? <div className="cmm">{formatUSD(ppm)} / m²</div> : null}
+                          {c.nota ? <div className="cn">{c.nota}</div> : null}
+                          {c.link ? <div className="cta">Ver publicación <span className="ar">↗</span><span className="host">{hostOf(c.link)}</span></div> : null}
                         </div>
                       </Card>
                     );
                   })}
                 </div>
+                {resumen && (
+                  <div className="tf-sum">
+                    <div>
+                      <span className="k">USD/m² de los comparables</span>
+                      <b>{resumen.count > 1 ? `${formatUSD(resumen.avg)} promedio` : formatUSD(resumen.avg)}</b>
+                      {resumen.count > 1 && <span className="r">Rango {formatUSD(resumen.min)} – {formatUSD(resumen.max)}</span>}
+                    </div>
+                    {posicion && (
+                      <div>
+                        <span className="k">Esta propiedad</span>
+                        <b>{formatUSD(posicion.perM2)} / m²</b>
+                        <span className="r">
+                          {posicion.where === 'dentro' ? 'Dentro del rango de comparables' : posicion.where === 'debajo' ? 'Por debajo del rango de comparables' : 'Por encima del rango de comparables'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div className="tf-asof">Datos de los comparables al {fmtDate(t.created_at)}. Los avisos pueden modificarse o darse de baja.</div>
               </>
             )}
 
             <div className="tf-note">
               <b>Metodología.</b> Esta tasación surge del análisis profesional de la propiedad —su ubicación, estado, antigüedad,
-              superficie{amenities.length ? ` y amenities (${amenities.join(', ')})` : ''}— y de comparables del mercado y del portfolio
+              superficie{amenities.length ? ` y amenities (${amenities.join(', ')})` : ''}— y de comparables del mercado
               de Mónica Cardoso Propiedades, con el criterio del tasador responsable. Es una estimación orientativa sujeta a
               inspección y a las condiciones del mercado al momento de la operación.
             </div>

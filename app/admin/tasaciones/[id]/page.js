@@ -14,12 +14,12 @@ import styles from '@/components/admin/admin.module.css';
 import { supabase } from '@/lib/supabase';
 import { nonNegativeProps } from '@/lib/numberInput';
 import { fetchTasacion } from '@/lib/admin-fetchers';
+import { normalizeLink, detectPortal, pricePerM2, summarize, MAX_COMPARABLES_FICHA } from '@/lib/comparables';
 import {
   PRECIOS_ZONA, TIPOS, ESTADOS_CONSERVACION, AMENITIES,
   ESTADO_TASACION, formatUSD,
 } from '@/lib/tasacion-engine';
 
-const EMPTY_COMP = { direccion: '', tipo: '', m2: '', ambientes: '', precio: '', foto: '', fuente: '', link: '' };
 const DESC_MAX = 600;
 
 export default function TasacionDetalle() {
@@ -38,14 +38,9 @@ export default function TasacionDetalle() {
   const baselineRef = useRef('');          // snapshot del form guardado (para detectar cambios)
   const [draftInfo, setDraftInfo] = useState(null); // { savedAt, form } si hay borrador restaurable
 
-  // Comparables: alta manual + sugerencias del portfolio + link de ML
-  const [newComp, setNewComp] = useState(EMPTY_COMP);
-  const [suggests, setSuggests] = useState(null); // null = no cargado, [] = sin resultados
-  const [loadingSug, setLoadingSug] = useState(false);
-  const [sugError, setSugError] = useState('');
-  const [meliUrl, setMeliUrl] = useState('');
-  const [meliLoading, setMeliLoading] = useState(false);
-  const [meliMsg, setMeliMsg] = useState(null); // { type: 'error'|'warn', text }
+  // Comparables: el tasador pega el link y carga precio + m² a mano (sin lectura de portales).
+  const [linkDraft, setLinkDraft] = useState('');
+  const [linkMsg, setLinkMsg] = useState('');
 
   useEffect(() => {
     if (!data || form) return;
@@ -143,65 +138,29 @@ export default function TasacionDetalle() {
     });
   };
 
-  const addComp = (comp) => {
-    const c = {
-      direccion: comp.direccion || '', tipo: comp.tipo || '',
-      m2: comp.m2 ? Number(comp.m2) : null, ambientes: comp.ambientes ? Number(comp.ambientes) : null,
-      precio: comp.precio ? Number(comp.precio) : null, foto: comp.foto || '',
-      fuente: comp.fuente || '', link: comp.link || '',
-    };
+  const addComp = (link) => {
+    const c = { link: link || '', portal: link ? detectPortal(link).id : 'referencia', titulo: '', precio: null, m2: null, ambientes: null, nota: '', foto: '' };
     setForm(prev => ({ ...prev, comparables: [...prev.comparables, c] }));
   };
+  const addFromLink = () => {
+    const raw = linkDraft.trim();
+    if (!raw) return;
+    const link = normalizeLink(raw);
+    if (!link) { setLinkMsg('Ese link no parece válido. Pegá la dirección completa de la publicación.'); return; }
+    if (form.comparables.some(c => c.link === link)) { setLinkMsg('Ese link ya está cargado.'); return; }
+    addComp(link);
+    setLinkDraft(''); setLinkMsg('');
+  };
   const removeComp = (i) => setForm(prev => ({ ...prev, comparables: prev.comparables.filter((_, idx) => idx !== i) }));
-  // Edita un comparable ya cargado (ej: corregir el domicilio o el precio a mano).
   const updateComp = (i, patch) => setForm(prev => ({
     ...prev,
     comparables: prev.comparables.map((c, idx) => (idx === i ? { ...c, ...patch } : c)),
   }));
-
-  const addFromMeliLink = async () => {
-    const link = meliUrl.trim();
-    if (!link) return;
-    setMeliLoading(true); setMeliMsg(null);
-    try {
-      const res = await fetch(`/api/meli/comparable?url=${encodeURIComponent(link)}`);
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'No se pudo traer la publicación');
-      addComp(json.comparable);
-      setMeliUrl('');
-      if (!json.priceLoaded) {
-        setMeliMsg({ type: 'warn', text: 'Cargada, pero la publicación está en pesos: completá el precio en USD a mano.' });
-      }
-    } catch (e) {
-      setMeliMsg({ type: 'error', text: e.message || 'Error al traer la publicación' });
-    } finally {
-      setMeliLoading(false);
-    }
-  };
-
-  const suggestFromPortfolio = async () => {
-    setLoadingSug(true); setSugError(''); setSuggests(null);
-    try {
-      const res = await fetch('/api/meli/items?status=active&limit=50');
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'No se pudo cargar el portfolio');
-      const props = Array.isArray(json.properties) ? json.properties : [];
-      // Solo precios en USD; priorizar mismo tipo.
-      const usd = props.filter(p => p.currency === 'USD' && p.price > 0);
-      const sameType = usd.filter(p => (p.type || '').toLowerCase() === (form.tipo_propiedad || '').toLowerCase());
-      const list = (sameType.length ? sameType : usd).slice(0, 8).map(p => ({
-        direccion: p.address || p.title, tipo: p.type || '',
-        m2: p.coveredArea || p.totalArea || null, ambientes: p.bedrooms || null,
-        precio: p.price || null, foto: Array.isArray(p.images) ? p.images[0] : '',
-        fuente: 'Portfolio Cardoso',
-      }));
-      setSuggests(list);
-    } catch (e) {
-      setSugError(e.message || 'Error al cargar el portfolio');
-      setSuggests([]);
-    } finally {
-      setLoadingSug(false);
-    }
+  // Al editar el link a mano: se normaliza al salir del campo y se re-detecta el portal.
+  const commitLink = (i, raw) => {
+    const link = raw.trim() ? normalizeLink(raw) : '';
+    if (raw.trim() && !link) return; // inválido: se deja el texto para que lo corrija
+    updateComp(i, { link: link || '', portal: link ? detectPortal(link).id : 'referencia' });
   };
 
   const save = async (overrideEstado) => {
@@ -418,135 +377,123 @@ export default function TasacionDetalle() {
 
           {/* Comparables */}
           <div className={styles.card}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: '0.5rem', gap: '1rem' }}>
-              <div>
-                <h3 style={{ color: 'var(--white)', fontSize: '1rem', margin: 0 }}>Comparables de mercado</h3>
-                <p style={{ fontSize: '0.72rem', color: 'var(--gray-500)', margin: '0.25rem 0 0' }}>
-                  Sugerí del portfolio propio o cargá a mano propiedades de la competencia / colegas. En la ficha se muestran las 3 primeras.
-                </p>
-              </div>
-              <button className={styles.btnSecondary} onClick={suggestFromPortfolio} disabled={loadingSug} style={{ flexShrink: 0 }}>
-                <Icon name="building" size={14} /> {loadingSug ? 'Buscando…' : 'Sugerir del portfolio'}
-              </button>
-            </div>
+            <h3 style={{ color: 'var(--white)', fontSize: '1rem', margin: 0 }}>Comparables de mercado</h3>
+            <p style={{ fontSize: '0.72rem', color: 'var(--gray-500)', margin: '0.25rem 0 0.6rem' }}>
+              Pegá el link de la publicación (cualquier portal) y cargá precio y m². El cliente verá una tarjeta con el link directo al aviso.
+            </p>
             <div style={{ fontSize: '0.72rem', color: form.comparables.length >= 3 ? 'var(--admin-gold)' : 'var(--gray-500)', marginBottom: '0.9rem' }}>
-              {form.comparables.length} cargado{form.comparables.length === 1 ? '' : 's'}{form.comparables.length >= 3 ? ' · suficiente para la ficha' : ` · recomendado: 3`}
+              {form.comparables.length} cargado{form.comparables.length === 1 ? '' : 's'}
+              {form.comparables.length >= 3 ? ' · suficiente para la ficha' : ' · recomendado: 3'}
+              {form.comparables.length > MAX_COMPARABLES_FICHA ? ` · en la ficha se muestran los primeros ${MAX_COMPARABLES_FICHA}` : ''}
             </div>
 
-            {/* Pegar link de cualquier publicación de MercadoLibre */}
-            <div style={{ background: 'var(--admin-gold-03)', border: '1px solid var(--admin-gold-20)', borderRadius: 8, padding: '0.75rem', marginBottom: '1rem' }}>
-              <label className={styles.formLabel} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <Icon name="external-link" size={13} /> Traer desde un link de MercadoLibre
-              </label>
-              <p style={{ fontSize: '0.7rem', color: 'var(--gray-500)', margin: '0.2rem 0 0.5rem' }}>
-                Pegá el link del aviso de cualquier vendedor; se carga solo con foto, precio y datos.
-              </p>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                <input
-                  className={styles.formInput}
-                  value={meliUrl}
-                  onChange={e => { setMeliUrl(e.target.value); setMeliMsg(null); }}
-                  onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addFromMeliLink(); } }}
-                  placeholder="https://articulo.mercadolibre.com.ar/MLA-…"
-                />
-                <button className={styles.btnSecondary} onClick={addFromMeliLink} disabled={meliLoading || !meliUrl.trim()} style={{ flexShrink: 0 }}>
-                  {meliLoading ? 'Trayendo…' : <><Icon name="plus" size={14} /> Traer</>}
-                </button>
-              </div>
-              {meliMsg && (
-                <div style={{ fontSize: '0.72rem', marginTop: '0.5rem', color: meliMsg.type === 'error' ? '#f87171' : 'var(--admin-gold)' }}>
-                  {meliMsg.text}
-                </div>
-              )}
+            {/* Alta: un solo campo */}
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <input
+                className={styles.formInput}
+                value={linkDraft}
+                onChange={e => { setLinkDraft(e.target.value); setLinkMsg(''); }}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addFromLink(); } }}
+                placeholder="Pegá el link de la publicación…"
+              />
+              <button className={styles.btnSecondary} onClick={addFromLink} disabled={!linkDraft.trim()} style={{ flexShrink: 0 }}>
+                <Icon name="plus" size={14} /> Agregar
+              </button>
             </div>
+            {linkMsg && <div style={{ fontSize: '0.72rem', marginTop: '0.4rem', color: '#f87171' }}>{linkMsg}</div>}
+            <button
+              type="button"
+              onClick={() => addComp('')}
+              style={{ background: 'none', border: 'none', color: 'var(--gray-500)', fontSize: '0.72rem', cursor: 'pointer', padding: '0.4rem 0 0', fontFamily: 'inherit' }}
+            >
+              o agregar una referencia sin link
+            </button>
 
             {form.comparables.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem' }}>
-                {form.comparables.map((c, i) => (
-                  <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.6rem 0.8rem', background: 'rgba(255,255,255,0.03)', borderRadius: 8, border: '1px solid rgba(255,255,255,0.06)' }}>
-                    <img
-                      src={c.foto || '/comparable-ph.svg'} alt=""
-                      onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/comparable-ph.svg'; }}
-                      style={{ width: 42, height: 42, borderRadius: 6, objectFit: 'cover', flexShrink: 0, background: '#eef1f5' }}
-                    />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      {/* Domicilio editable: se puede corregir el de ML o escribir uno a mano */}
-                      <input
-                        value={c.direccion || ''}
-                        onChange={e => updateComp(i, { direccion: e.target.value })}
-                        placeholder="Domicilio del comparable"
-                        style={{
-                          width: '100%', background: 'transparent', border: 'none', color: 'var(--white)',
-                          fontSize: '0.85rem', fontFamily: 'inherit', padding: 0, outline: 'none',
-                        }}
-                      />
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'var(--gray-500)', fontSize: '0.72rem', marginTop: 2 }}>
-                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {[c.tipo, c.m2 ? `${c.m2} m²` : null, c.ambientes ? `${c.ambientes} amb.` : null].filter(Boolean).join(' · ') || '—'}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginTop: '1rem' }}>
+                {form.comparables.map((c, i) => {
+                  const ppm = pricePerM2(c);
+                  const incompleto = !ppm;
+                  const portal = c.link ? detectPortal(c.link) : { label: 'Referencia' };
+                  return (
+                    <div
+                      key={i}
+                      title={incompleto ? 'Completá precio y m² para incluirlo en el resumen' : undefined}
+                      style={{
+                        padding: '0.7rem 0.8rem', background: 'rgba(255,255,255,0.03)', borderRadius: 8,
+                        border: `1px solid ${incompleto ? 'var(--admin-gold-20)' : 'rgba(255,255,255,0.06)'}`,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                        <span style={{ fontSize: '0.64rem', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase', color: 'var(--admin-gold)', background: 'var(--admin-gold-12)', padding: '2px 8px', borderRadius: 99, flexShrink: 0 }}>
+                          {portal.label}
                         </span>
-                        <span style={{ color: 'var(--gray-600)' }}>·</span>
-                        {/* Precio USD editable: para los avisos en pesos que hay que cargar a mano */}
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, color: 'var(--admin-gold)' }}>
-                          US$
-                          <input
-                            type="number" {...nonNegativeProps} value={c.precio ?? ''}
-                            onChange={e => updateComp(i, { precio: e.target.value === '' ? null : Number(e.target.value) })}
-                            placeholder="precio"
-                            style={{
-                              width: 90, background: 'transparent', border: 'none', borderBottom: '1px dashed var(--admin-gold-20)',
-                              color: 'var(--admin-gold)', fontSize: '0.72rem', fontFamily: 'inherit', padding: '0 2px', outline: 'none',
-                            }}
-                          />
-                        </span>
+                        <input
+                          defaultValue={c.link || ''}
+                          key={c.link || `sin-link-${i}`}
+                          onBlur={e => commitLink(i, e.target.value)}
+                          placeholder="Link de la publicación (opcional)"
+                          style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', color: 'var(--gray-300)', fontSize: '0.74rem', fontFamily: 'inherit', outline: 'none' }}
+                        />
+                        {c.link && (
+                          <a href={c.link} target="_blank" rel="noopener noreferrer" title="Abrir publicación" style={{ color: 'var(--admin-gold)', display: 'inline-flex' }}>
+                            <Icon name="external-link" size={14} />
+                          </a>
+                        )}
+                        <button className={styles.btnIcon} onClick={() => removeComp(i)} title="Quitar"><Icon name="x" size={13} /></button>
                       </div>
-                      {c.fuente && (
-                        <div style={{ color: 'var(--admin-gold)', fontSize: '0.66rem', marginTop: 1 }}>
-                          {c.link
-                            ? <a href={c.link} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--admin-gold)', textDecoration: 'none' }}>{c.fuente} ↗</a>
-                            : c.fuente}
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.5rem' }}>
+                        <div className={styles.formGroup}>
+                          <label className={styles.formLabel}>Precio USD *</label>
+                          <input className={styles.formInput} type="number" {...nonNegativeProps} value={c.precio ?? ''} onChange={e => updateComp(i, { precio: e.target.value === '' ? null : Number(e.target.value) })} placeholder="115000" />
                         </div>
-                      )}
+                        <div className={styles.formGroup}>
+                          <label className={styles.formLabel}>m² *</label>
+                          <input className={styles.formInput} type="number" {...nonNegativeProps} value={c.m2 ?? ''} onChange={e => updateComp(i, { m2: e.target.value === '' ? null : Number(e.target.value) })} placeholder="52" />
+                        </div>
+                        <div className={styles.formGroup}>
+                          <label className={styles.formLabel}>Ambientes</label>
+                          <input className={styles.formInput} type="number" {...nonNegativeProps} value={c.ambientes ?? ''} onChange={e => updateComp(i, { ambientes: e.target.value === '' ? null : Number(e.target.value) })} placeholder="2" />
+                        </div>
+                        <div className={styles.formGroup}>
+                          <label className={styles.formLabel}>USD / m²</label>
+                          <div style={{ padding: '0.55rem 0.7rem', color: ppm ? 'var(--admin-gold)' : 'var(--gray-600)', fontWeight: 700, fontSize: '0.9rem' }}>
+                            {ppm ? formatUSD(ppm) : '—'}
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.4rem' }}>
+                        <div className={styles.formGroup}>
+                          <label className={styles.formLabel}>Título o zona (opcional)</label>
+                          <input className={styles.formInput} value={c.titulo || ''} onChange={e => updateComp(i, { titulo: e.target.value })} placeholder="Torres Cardón II, Tigre centro" />
+                        </div>
+                        <div className={styles.formGroup}>
+                          <label className={styles.formLabel}>Nota (opcional)</label>
+                          <input className={styles.formInput} value={c.nota || ''} onChange={e => updateComp(i, { nota: e.target.value })} placeholder="Mismo edificio, piso más alto" />
+                        </div>
+                        <div className={`${styles.formGroup} ${styles.formGridFull}`} style={{ gridColumn: '1 / -1' }}>
+                          <label className={styles.formLabel}>Foto (URL, opcional)</label>
+                          <input className={styles.formInput} value={c.foto || ''} onChange={e => updateComp(i, { foto: e.target.value })} placeholder="https://…" />
+                        </div>
+                      </div>
                     </div>
-                    <button className={styles.btnIcon} onClick={() => removeComp(i)} title="Quitar"><Icon name="x" size={13} /></button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 
-            {/* Sugerencias */}
-            {suggests && (
-              <div style={{ marginBottom: '1rem', border: '1px dashed var(--admin-gold-20)', borderRadius: 8, padding: '0.75rem' }}>
-                {sugError && <div style={{ color: '#f87171', fontSize: '0.8rem' }}>{sugError}</div>}
-                {!sugError && suggests.length === 0 && <div style={{ color: 'var(--gray-500)', fontSize: '0.8rem' }}>No se encontraron publicaciones en USD en el portfolio.</div>}
-                {suggests.map((s, i) => (
-                  <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.4rem 0' }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ color: 'var(--gray-200)', fontSize: '0.82rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.direccion}</div>
-                      <div style={{ color: 'var(--gray-500)', fontSize: '0.72rem' }}>{[s.tipo, s.m2 ? `${s.m2} m²` : null, s.precio ? formatUSD(s.precio) : null].filter(Boolean).join(' · ')}</div>
-                    </div>
-                    <button className={styles.btnSecondary} onClick={() => addComp(s)}><Icon name="plus" size={13} /> Agregar</button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Alta manual (incluye propiedades externas / de la competencia) */}
-            <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '0.9rem' }}>
-              <div style={{ fontSize: '0.75rem', color: 'var(--gray-400)', fontWeight: 600, marginBottom: '0.6rem' }}>Agregar comparable manual</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
-                <div className={`${styles.formGroup} ${styles.formGridFull}`}><label className={styles.formLabel}>Dirección / título</label><input className={styles.formInput} value={newComp.direccion} onChange={e => setNewComp({ ...newComp, direccion: e.target.value })} placeholder="Av. Rivadavia 4500, 3° piso" /></div>
-                <div className={styles.formGroup}><label className={styles.formLabel}>Tipo</label><input className={styles.formInput} value={newComp.tipo} onChange={e => setNewComp({ ...newComp, tipo: e.target.value })} placeholder="Departamento" /></div>
-                <div className={styles.formGroup}><label className={styles.formLabel}>Fuente</label><input className={styles.formInput} value={newComp.fuente} onChange={e => setNewComp({ ...newComp, fuente: e.target.value })} placeholder="Zonaprop / colega / MercadoLibre" /></div>
-                <div className={styles.formGroup}><label className={styles.formLabel}>m²</label><input className={styles.formInput} type="number" {...nonNegativeProps} value={newComp.m2} onChange={e => setNewComp({ ...newComp, m2: e.target.value })} /></div>
-                <div className={styles.formGroup}><label className={styles.formLabel}>Ambientes</label><AdminStepper value={newComp.ambientes} onChange={n => setNewComp({ ...newComp, ambientes: n })} ariaLabel="Ambientes" /></div>
-                <div className={styles.formGroup}><label className={styles.formLabel}>Precio USD</label><input className={styles.formInput} type="number" {...nonNegativeProps} value={newComp.precio} onChange={e => setNewComp({ ...newComp, precio: e.target.value })} /></div>
-                <div className={styles.formGroup}><label className={styles.formLabel}>Foto (URL)</label><input className={styles.formInput} value={newComp.foto} onChange={e => setNewComp({ ...newComp, foto: e.target.value })} placeholder="https://…" /></div>
-                <div className={`${styles.formGroup} ${styles.formGridFull}`}><label className={styles.formLabel}>Link del aviso</label><input className={styles.formInput} value={newComp.link} onChange={e => setNewComp({ ...newComp, link: e.target.value })} placeholder="https://www.zonaprop.com.ar/… (o cualquier fuente)" /></div>
-              </div>
-              <button className={styles.btnSecondary} style={{ width: '100%', justifyContent: 'center', marginTop: '0.6rem' }} disabled={!newComp.direccion && !newComp.precio} onClick={() => { if (newComp.direccion || newComp.precio) { addComp(newComp); setNewComp(EMPTY_COMP); } }}>
-                <Icon name="plus" size={14} /> Agregar comparable
-              </button>
-            </div>
+            {(() => {
+              const sm = summarize(form.comparables);
+              if (!sm) return null;
+              return (
+                <div style={{ marginTop: '1rem', padding: '0.75rem 0.9rem', background: 'var(--admin-gold-03)', border: '1px solid var(--admin-gold-20)', borderRadius: 8, fontSize: '0.8rem', color: 'var(--gray-300)' }}>
+                  <b style={{ color: 'var(--admin-gold)' }}>Resumen de mercado</b>
+                  {sm.count > 1
+                    ? <> · promedio {formatUSD(sm.avg)}/m² · rango {formatUSD(sm.min)} – {formatUSD(sm.max)}/m² ({sm.count} comparables)</>
+                    : <> · {formatUSD(sm.avg)}/m² (1 comparable)</>}
+                </div>
+              );
+            })()}
           </div>
         </div>
 
