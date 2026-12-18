@@ -51,9 +51,12 @@ export default function TasacionDetalle() {
       zona: PRECIOS_ZONA[data.zona] ? data.zona : 'CABA - Otros',
       superficie_cubierta: data.superficie_cubierta ?? '', superficie_total: data.superficie_total ?? '',
       ambientes: data.ambientes ?? '', banos: data.banos ?? '',
-      cochera: !!data.cochera, antiguedad: data.antiguedad ?? '',
+      cochera: !!data.cochera,
+      // Baulera: columna propia; en tasaciones viejas venía como amenitie.
+      baulera: data.baulera ?? (Array.isArray(data.amenities) && data.amenities.includes('Baulera')),
+      antiguedad: data.antiguedad ?? '',
       estado_conservacion: ESTADOS_CONSERVACION.includes(data.estado_conservacion) ? data.estado_conservacion : 'Bueno',
-      amenities: Array.isArray(data.amenities) ? data.amenities : [],
+      amenities: Array.isArray(data.amenities) ? data.amenities.filter(a => a !== 'Baulera') : [],
       valor_estimado_usd: data.valor_estimado_usd ?? '',
       valor_min_usd: data.valor_min_usd ?? '',
       valor_max_usd: data.valor_max_usd ?? '',
@@ -179,6 +182,7 @@ export default function TasacionDetalle() {
       ambientes: parseInt(form.ambientes, 10) || null,
       banos: parseInt(form.banos, 10) || null,
       cochera: !!form.cochera,
+      baulera: !!form.baulera,
       antiguedad: parseInt(form.antiguedad, 10) || null,
       estado_conservacion: form.estado_conservacion,
       amenities: form.amenities,
@@ -193,7 +197,14 @@ export default function TasacionDetalle() {
       ...(overrideEstado === 'enviada' ? { sent_at: new Date().toISOString() } : {}),
     };
 
-    const { error } = await supabase.from('tasaciones').update(payload).eq('id', id);
+    let { error } = await supabase.from('tasaciones').update(payload).eq('id', id);
+    // Si la columna `baulera` todavía no existe en la base (falta correr la migración), guardamos el resto igual.
+    let sinBaulera = false;
+    if (error && /baulera/i.test(error.message || '')) {
+      const { baulera: _omit, ...resto } = payload;
+      ({ error } = await supabase.from('tasaciones').update(resto).eq('id', id));
+      sinBaulera = !error;
+    }
     setSaving(false);
     if (error) { setToast('Error al guardar: ' + error.message); return; }
     setForm(prev => ({ ...prev, estado: estadoNext }));
@@ -202,8 +213,10 @@ export default function TasacionDetalle() {
     try { DRAFT_KEY && localStorage.removeItem(DRAFT_KEY); } catch { /* sin storage */ }
     setDraftInfo(null);
     mutate();
-    setToast(overrideEstado === 'enviada' ? 'Marcada como enviada ✓' : 'Tasación guardada ✓');
-    setTimeout(() => setToast(''), 3000);
+    setToast(sinBaulera
+      ? 'Guardada, pero Baulera no se guardó: falta correr la migración migration_tasaciones_baulera.sql'
+      : overrideEstado === 'enviada' ? 'Marcada como enviada ✓' : 'Tasación guardada ✓');
+    setTimeout(() => setToast(''), sinBaulera ? 8000 : 3000);
   };
 
   const publicUrl = token && typeof window !== 'undefined' ? `${window.location.origin}/tasacion/${token}` : '';
@@ -314,6 +327,13 @@ export default function TasacionDetalle() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', height: 38 }}>
                   <input type="checkbox" checked={form.cochera} onChange={e => setField('cochera', e.target.checked)} style={{ width: 18, height: 18, accentColor: 'var(--admin-gold)' }} />
                   <span style={{ fontSize: '0.85rem', color: 'var(--gray-300)' }}>{form.cochera ? 'Sí' : 'No'}</span>
+                </div>
+              </div>
+              <div className={styles.formGroup}>
+                <label className={styles.formLabel}>Baulera</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', height: 38 }}>
+                  <input type="checkbox" checked={form.baulera} onChange={e => setField('baulera', e.target.checked)} style={{ width: 18, height: 18, accentColor: 'var(--admin-gold)' }} />
+                  <span style={{ fontSize: '0.85rem', color: 'var(--gray-300)' }}>{form.baulera ? 'Sí' : 'No'}</span>
                 </div>
               </div>
             </div>

@@ -35,7 +35,8 @@ export default function FichaTasacionPublica() {
   if (state === 'error') return <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7686', fontFamily: 'Inter,system-ui,sans-serif', textAlign: 'center', padding: '2rem' }}>{msg}</div>;
 
   const t = tas;
-  const amenities = Array.isArray(t.amenities) ? t.amenities : [];
+  const amenities = (Array.isArray(t.amenities) ? t.amenities : []).filter(a => a !== 'Baulera');
+  const baulera = t.baulera ?? (Array.isArray(t.amenities) && t.amenities.includes('Baulera'));
   const comparables = (Array.isArray(t.comparables) ? t.comparables : []).map(normalizeComparable).slice(0, MAX_COMPARABLES_FICHA);
   const resumen = summarize(comparables);
   const posicion = positionVsRange(t.valor_estimado_usd, t.superficie_cubierta || t.superficie_total, resumen);
@@ -48,6 +49,7 @@ export default function FichaTasacionPublica() {
     ['Baños', t.banos],
     ['Antigüedad', t.antiguedad != null ? `${t.antiguedad} años` : null],
     ['Cochera', t.cochera ? 'Sí' : 'No'],
+    ['Baulera', baulera ? 'Sí' : 'No'],
     ['Estado', t.estado_conservacion],
   ].filter(([, v]) => v != null && v !== '');
 
