@@ -37,10 +37,14 @@ async function scrapeListing(url) {
         'Accept-Language': 'es-AR,es;q=0.9',
       },
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.error('[meli/comparable] scrape HTTP', res.status, url);
+      return { fail: `http_${res.status}` };
+    }
     html = await res.text();
-  } catch {
-    return null;
+  } catch (e) {
+    console.error('[meli/comparable] scrape fetch error', e?.message, url);
+    return { fail: `fetch_error:${e?.cause?.code || e?.message || 'unknown'}` };
   }
 
   const meta = (prop) => {
@@ -80,7 +84,10 @@ async function scrapeListing(url) {
     if (mc) currency = mc[1];
   }
 
-  if (!title && !image && !price) return null;
+  if (!title && !image && !price) {
+    console.error('[meli/comparable] sin metadata. len=', html.length, 'head=', html.slice(0, 300).replace(/\s+/g, ' '));
+    return { fail: `sin_metadata(len=${html.length})` };
+  }
 
   const isUSD = (currency || '').toUpperCase() === 'USD';
   return {
@@ -143,12 +150,12 @@ export async function GET(request) {
 
   // 3) Fallback: scraping de la página pública (avisos de otros vendedores → API 403).
   const scraped = await scrapeListing(url);
-  if (scraped) {
+  if (scraped && !scraped.fail) {
     return NextResponse.json(scraped);
   }
 
   return NextResponse.json(
-    { error: 'No se pudo leer la publicación. Pegá el link directo del aviso (el que abre la publicación del vendedor), o cargá el comparable a mano.' },
+    { error: 'No se pudo leer la publicación. Pegá el link directo del aviso (el que abre la publicación del vendedor), o cargá el comparable a mano.', reason: scraped?.fail || 'desconocido' },
     { status: 404 },
   );
 }
