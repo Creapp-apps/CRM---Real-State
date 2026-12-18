@@ -432,7 +432,7 @@ export default function TasacionDetalle() {
                           defaultValue={c.link || ''}
                           key={c.link || `sin-link-${i}`}
                           onBlur={e => commitLink(i, e.target.value)}
-                          placeholder="Link de la publicación (opcional)"
+                         
                           style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', color: 'var(--gray-300)', fontSize: '0.74rem', fontFamily: 'inherit', outline: 'none' }}
                         />
                         {c.link && (
@@ -445,15 +445,15 @@ export default function TasacionDetalle() {
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.5rem' }}>
                         <div className={styles.formGroup}>
                           <label className={styles.formLabel}>Precio USD *</label>
-                          <input className={styles.formInput} type="number" {...nonNegativeProps} value={c.precio ?? ''} onChange={e => updateComp(i, { precio: e.target.value === '' ? null : Number(e.target.value) })} placeholder="115000" />
+                          <input className={styles.formInput} type="number" {...nonNegativeProps} value={c.precio ?? ''} onChange={e => updateComp(i, { precio: e.target.value === '' ? null : Number(e.target.value) })} />
                         </div>
                         <div className={styles.formGroup}>
                           <label className={styles.formLabel}>m² *</label>
-                          <input className={styles.formInput} type="number" {...nonNegativeProps} value={c.m2 ?? ''} onChange={e => updateComp(i, { m2: e.target.value === '' ? null : Number(e.target.value) })} placeholder="52" />
+                          <input className={styles.formInput} type="number" {...nonNegativeProps} value={c.m2 ?? ''} onChange={e => updateComp(i, { m2: e.target.value === '' ? null : Number(e.target.value) })} />
                         </div>
                         <div className={styles.formGroup}>
                           <label className={styles.formLabel}>Ambientes</label>
-                          <input className={styles.formInput} type="number" {...nonNegativeProps} value={c.ambientes ?? ''} onChange={e => updateComp(i, { ambientes: e.target.value === '' ? null : Number(e.target.value) })} placeholder="2" />
+                          <input className={styles.formInput} type="number" {...nonNegativeProps} value={c.ambientes ?? ''} onChange={e => updateComp(i, { ambientes: e.target.value === '' ? null : Number(e.target.value) })} />
                         </div>
                         <div className={styles.formGroup}>
                           <label className={styles.formLabel}>USD / m²</label>
@@ -465,15 +465,15 @@ export default function TasacionDetalle() {
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginTop: '0.4rem' }}>
                         <div className={styles.formGroup}>
                           <label className={styles.formLabel}>Título o zona (opcional)</label>
-                          <input className={styles.formInput} value={c.titulo || ''} onChange={e => updateComp(i, { titulo: e.target.value })} placeholder="Torres Cardón II, Tigre centro" />
+                          <input className={styles.formInput} value={c.titulo || ''} onChange={e => updateComp(i, { titulo: e.target.value })} />
                         </div>
                         <div className={styles.formGroup}>
                           <label className={styles.formLabel}>Nota (opcional)</label>
-                          <input className={styles.formInput} value={c.nota || ''} onChange={e => updateComp(i, { nota: e.target.value })} placeholder="Mismo edificio, piso más alto" />
+                          <input className={styles.formInput} value={c.nota || ''} onChange={e => updateComp(i, { nota: e.target.value })} />
                         </div>
                         <div className={`${styles.formGroup} ${styles.formGridFull}`} style={{ gridColumn: '1 / -1' }}>
                           <label className={styles.formLabel}>Foto (URL, opcional)</label>
-                          <input className={styles.formInput} value={c.foto || ''} onChange={e => updateComp(i, { foto: e.target.value })} placeholder="https://…" />
+                          <input className={styles.formInput} value={c.foto || ''} onChange={e => updateComp(i, { foto: e.target.value })} />
                         </div>
                       </div>
                     </div>
