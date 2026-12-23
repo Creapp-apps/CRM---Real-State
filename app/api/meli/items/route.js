@@ -22,7 +22,7 @@ export async function GET(request) {
   }
 
   if (id) {
-    const property = await getMeliPropertyById(id);
+    const property = await getMeliPropertyById(id, { fresh: true });
     if (!property) {
       return NextResponse.json({ error: 'Publicación no encontrada' }, { status: 404 });
     }

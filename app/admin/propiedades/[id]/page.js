@@ -16,7 +16,7 @@ import SortablePhotos from '@/components/admin/SortablePhotos';
 
 const EMPTY = {
   title: '', price: '', currency: 'USD', status: 'active',
-  description: '', bedrooms: '', bathrooms: '', garages: '',
+  description: '', bedrooms: '', bedroomsOnly: '', bathrooms: '', garages: '',
   totalArea: '', coveredArea: '', videoUrl: '',
 };
 
@@ -24,6 +24,23 @@ function extractYouTubeId(url) {
   if (!url) return '';
   const m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/);
   return m ? m[1] : url.replace(/^https?:\/\/(www\.)?youtube\.com\/.*v=/, '').split('&')[0].slice(0, 11);
+}
+
+function toForm(p) {
+  return {
+    title: p.title || '',
+    price: p.price || '',
+    currency: p.currency === '$' ? 'ARS' : 'USD',
+    status: p.status || 'active',
+    description: p.description === 'Sin descripción disponible.' ? '' : (p.description || ''),
+    bedrooms: p.bedrooms || '',
+    bedroomsOnly: p.bedroomsOnly || '',
+    bathrooms: p.bathrooms || '',
+    garages: p.garages ?? '',
+    totalArea: p.totalArea || '',
+    coveredArea: p.coveredArea || '',
+    videoUrl: p.videoId ? `https://www.youtube.com/watch?v=${p.videoId}` : '',
+  };
 }
 
 export default function AdminPropertyEdit() {
@@ -50,19 +67,7 @@ export default function AdminPropertyEdit() {
         if (p) {
           setProp(p);
           setPictures(p.pictureIds || []);
-          setForm({
-            title: p.title || '',
-            price: p.price || '',
-            currency: p.currency === '$' ? 'ARS' : 'USD',
-            status: p.status || 'active',
-            description: p.description === 'Sin descripción disponible.' ? '' : (p.description || ''),
-            bedrooms: p.bedrooms || '',
-            bathrooms: p.bathrooms || '',
-            garages: p.garages ?? '',
-            totalArea: p.totalArea || '',
-            coveredArea: p.coveredArea || '',
-            videoUrl: p.videoId ? `https://www.youtube.com/watch?v=${p.videoId}` : '',
-          });
+          setForm(toForm(p));
         }
       })
       .finally(() => setLoading(false));
@@ -155,8 +160,10 @@ export default function AdminPropertyEdit() {
     };
     if (numChanged(form.bedrooms, prop.bedrooms))
       attrs.push({ id: 'ROOMS', value_name: String(Number(form.bedrooms)) });
+    if (numChanged(form.bedroomsOnly, prop.bedroomsOnly))
+      attrs.push({ id: 'BEDROOMS', value_name: String(Number(form.bedroomsOnly)) });
     if (numChanged(form.bathrooms, prop.bathrooms))
-      attrs.push({ id: 'BATHROOMS', value_name: String(Number(form.bathrooms)) });
+      attrs.push({ id: 'FULL_BATHROOMS', value_name: String(Number(form.bathrooms)) });
     if (numChanged(form.garages, prop.garages))
       attrs.push({ id: 'PARKING_LOTS', value_name: String(Number(form.garages)) });
     if (numChanged(form.totalArea, prop.totalArea))
@@ -197,7 +204,8 @@ export default function AdminPropertyEdit() {
     if (updated.property) {
       setProp(updated.property);
       setPictures(updated.property.pictureIds || []);
-      setForm(f => ({ ...f, status: updated.property.status || f.status }));
+      // Si algo falló, se conserva lo tipeado para poder reintentar.
+      if (!data.errors?.length) setForm(toForm(updated.property));
     }
   }
 
@@ -255,8 +263,8 @@ export default function AdminPropertyEdit() {
             <h3 style={{ color: 'var(--white)', marginBottom: '1.25rem', fontFamily: 'var(--font-heading)' }}>Título</h3>
             <div className={styles.formGroup}>
               <label className={styles.formLabel}>Título de la publicación</label>
-              <input className={styles.formInput} value={form.title} onChange={e => set('title', e.target.value)} maxLength={60} />
-              <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', marginTop: '0.25rem' }}>{form.title.length}/60 caracteres</div>
+              <input className={styles.formInput} value={form.title} onChange={e => set('title', e.target.value)} maxLength={200} />
+              <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', marginTop: '0.25rem' }}>{form.title.length}/200 caracteres</div>
             </div>
           </div>
 
@@ -275,10 +283,14 @@ export default function AdminPropertyEdit() {
           {/* Características */}
           <div className={styles.card}>
             <h3 style={{ color: 'var(--white)', marginBottom: '1.25rem', fontFamily: 'var(--font-heading)' }}>Características</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+              <div className={styles.formGroup}>
+                <label className={styles.formLabel}>Ambientes</label>
+                <AdminStepper value={form.bedrooms} onChange={n => set('bedrooms', n)} ariaLabel="Ambientes" />
+              </div>
               <div className={styles.formGroup}>
                 <label className={styles.formLabel}>Dormitorios</label>
-                <AdminStepper value={form.bedrooms} onChange={n => set('bedrooms', n)} ariaLabel="Dormitorios" />
+                <AdminStepper value={form.bedroomsOnly} onChange={n => set('bedroomsOnly', n)} ariaLabel="Dormitorios" />
               </div>
               <div className={styles.formGroup}>
                 <label className={styles.formLabel}>Baños</label>
