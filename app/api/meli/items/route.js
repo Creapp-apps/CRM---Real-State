@@ -6,7 +6,8 @@
 // POST /api/meli/items              -> { title, category_id, price, currency_id, listing_type_id, location, attributes, pictures, description? }
 
 import { NextResponse } from 'next/server';
-import { getMeliProperties, getMeliPropertyById, getMeliRawItem, isMeliConnected, updateMeliItem, updateMeliDescription, createMeliItem } from '@/lib/mercadolibre';
+import { getMeliProperties, getMeliPropertyById, getMeliRawItem, isMeliConnected, updateMeliItem, updateMeliDescription, createMeliItem, setPricePeriod } from '@/lib/mercadolibre';
+import { isPricePeriod } from '@/lib/pricePeriod';
 
 export const runtime = 'nodejs';
 
@@ -48,10 +49,13 @@ export async function PUT(request) {
   }
 
   const body = await request.json();
-  const { id, fields, description } = body;
+  const { id, fields, description, pricePeriod } = body;
 
   if (!id) {
     return NextResponse.json({ error: 'id requerido' }, { status: 400 });
+  }
+  if (pricePeriod !== undefined && !isPricePeriod(pricePeriod)) {
+    return NextResponse.json({ error: 'pricePeriod inválido' }, { status: 400 });
   }
 
   const errors = [];
@@ -70,6 +74,14 @@ export async function PUT(request) {
       await updateMeliDescription(id, description);
     } catch (e) {
       errors.push({ field: 'description', message: e.message });
+    }
+  }
+
+  if (pricePeriod !== undefined) {
+    try {
+      await setPricePeriod(id, pricePeriod);
+    } catch (e) {
+      errors.push({ field: 'pricePeriod', message: e.message });
     }
   }
 
@@ -99,9 +111,24 @@ export async function POST(request) {
     return NextResponse.json({ error: `Faltan campos: ${missing.join(', ')}` }, { status: 400 });
   }
 
+  // pricePeriod es nuestro: no viaja a ML.
+  const { pricePeriod, ...payload } = body;
+  if (pricePeriod !== undefined && !isPricePeriod(pricePeriod)) {
+    return NextResponse.json({ error: 'pricePeriod inválido' }, { status: 400 });
+  }
+
   try {
-    const item = await createMeliItem(body);
-    return NextResponse.json({ success: true, item }, { status: 201 });
+    const item = await createMeliItem(payload);
+    let warning;
+    if (pricePeriod !== undefined) {
+      try {
+        await setPricePeriod(item.id, pricePeriod);
+      } catch (e) {
+        // El aviso ya existe en ML: no devolvemos error para que no se publique dos veces.
+        warning = e.message;
+      }
+    }
+    return NextResponse.json({ success: true, item, warning }, { status: 201 });
   } catch (e) {
     return NextResponse.json({ error: e.message }, { status: 502 });
   }

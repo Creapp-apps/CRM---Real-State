@@ -7,6 +7,7 @@ import Icon from '@/components/admin/Icon';
 import GooglePlacePicker from '@/components/admin/GooglePlacePicker';
 import styles from '@/components/admin/admin.module.css';
 import anim from './nueva.module.css';
+import { PRICE_PERIODS, DEFAULT_PRICE_PERIOD, periodSuffix } from '@/lib/pricePeriod';
 import AdminSelect from '@/components/admin/AdminSelect';
 import AlertModal from '@/components/admin/AlertModal';
 import MeliAttributesForm, { buildMeliAttributes, missingRequired } from '@/components/admin/MeliAttributesForm';
@@ -99,6 +100,7 @@ export default function NuevaPublicacion() {
   /* — Paso 2: precio — */
   const [price, setPrice] = useState('');
   const [currency, setCurrency] = useState('USD');
+  const [pricePeriod, setPricePeriod] = useState(DEFAULT_PRICE_PERIOD);
 
   /* — Paso 2: título — */
   const [title, setTitle] = useState('');
@@ -400,6 +402,7 @@ export default function NuevaPublicacion() {
         },
         attributes: attrs,
         pictures,
+        pricePeriod: operacion === 'temporario' ? pricePeriod : undefined,
         description: description.trim() || undefined,
       };
 
@@ -410,6 +413,7 @@ export default function NuevaPublicacion() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (data.warning) window.alert(`La publicación se creó, pero ${data.warning}`);
       router.push(`/admin/propiedades/${data.item.id}`);
     } catch (e) {
       setError(e.message);
@@ -767,7 +771,7 @@ export default function NuevaPublicacion() {
 
           {/* ─ Precio ─ */}
           <FormSection title="Precio">
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: '0.75rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: operacion === 'temporario' ? '1fr 140px 140px' : '1fr 140px', gap: '0.75rem' }}>
               <div>
                 <label style={lbl}>Precio *</label>
                 <input type="number" {...nonNegativeProps} style={inp}
@@ -778,6 +782,12 @@ export default function NuevaPublicacion() {
                 <AdminSelect value={currency} onChange={(val) => setCurrency(val)}
                   options={[{ value: 'USD', label: 'USD (dólares)' }, { value: 'ARS', label: '$ (pesos)' }]} />
               </div>
+              {operacion === 'temporario' && (
+                <div>
+                  <label style={lbl}>Precio por</label>
+                  <AdminSelect value={pricePeriod} onChange={setPricePeriod} options={PRICE_PERIODS} />
+                </div>
+              )}
             </div>
           </FormSection>
 
@@ -828,7 +838,7 @@ export default function NuevaPublicacion() {
             <ReviewRow label="Tipo" value={`${TIPOS.find(t => t.key === tipo)?.label} · ${OPS.find(o => o.key === operacion)?.label}`} />
             <ReviewRow label="Categoría MELI" value={attrSchema.leafId || CATEGORY_MAP[tipo]?.[operacion]} mono />
             <ReviewRow label="Título" value={title} />
-            <ReviewRow label="Precio" value={`${currency} ${Number(price || 0).toLocaleString('es-AR')}${operacion === 'temporario' ? '/noche' : operacion !== 'venta' ? '/mes' : ''}`} />
+            <ReviewRow label="Precio" value={`${currency} ${Number(price || 0).toLocaleString('es-AR')}${operacion === 'temporario' ? periodSuffix(pricePeriod) : operacion !== 'venta' ? '/mes' : ''}`} />
             {attrText('MAINTENANCE_FEE') && <ReviewRow label="Expensas" value={attrText('MAINTENANCE_FEE')} />}
             {addressLine && <ReviewRow label="Dirección" value={hideExact ? rangoDireccion : addressLine} />}
             {hideExact && <ReviewRow label="Dirección exacta" value="Oculta (se publica rango)" />}

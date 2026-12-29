@@ -6,6 +6,7 @@ import useSWR from 'swr';
 import Image from 'next/image';
 import Link from 'next/link';
 import Icon from '@/components/admin/Icon';
+import { PRICE_PERIODS } from '@/lib/pricePeriod';
 import AdminSelect from '@/components/admin/AdminSelect';
 import AdminStepper from '@/components/admin/AdminStepper';
 import styles from '@/components/admin/admin.module.css';
@@ -17,7 +18,7 @@ import SortablePhotos from '@/components/admin/SortablePhotos';
 const EMPTY = {
   title: '', price: '', currency: 'USD', status: 'active',
   description: '', bedrooms: '', bedroomsOnly: '', bathrooms: '', garages: '',
-  totalArea: '', coveredArea: '', videoUrl: '',
+  totalArea: '', coveredArea: '', videoUrl: '', pricePeriod: '',
 };
 
 function extractYouTubeId(url) {
@@ -32,6 +33,7 @@ function toForm(p) {
     price: p.price || '',
     currency: p.currency === '$' ? 'ARS' : 'USD',
     status: p.status || 'active',
+    pricePeriod: p.pricePeriod || '',
     description: p.description === 'Sin descripción disponible.' ? '' : (p.description || ''),
     bedrooms: p.bedrooms || '',
     bedroomsOnly: p.bedroomsOnly || '',
@@ -173,7 +175,8 @@ export default function AdminPropertyEdit() {
     if (attrs.length > 0) fields.attributes = attrs;
 
     const descChanged = form.description !== (prop.description === 'Sin descripción disponible.' ? '' : (prop.description || ''));
-    const hasChanges = Object.keys(fields).length > 0 || descChanged;
+    const periodChanged = form.pricePeriod !== (prop.pricePeriod || '');
+    const hasChanges = Object.keys(fields).length > 0 || descChanged || periodChanged;
 
     if (!hasChanges) { setSaving(false); setSuccess(true); return; }
 
@@ -186,6 +189,7 @@ export default function AdminPropertyEdit() {
         id,
         fields: Object.keys(fields).length > 0 ? fields : undefined,
         description: descChanged ? form.description : undefined,
+        pricePeriod: periodChanged ? form.pricePeriod : undefined,
       }),
     });
     const data = await res.json();
@@ -477,6 +481,15 @@ export default function AdminPropertyEdit() {
               <label className={styles.formLabel}>Precio</label>
               <input className={styles.formInput} type="number" {...nonNegativeProps} value={form.price} onChange={e => set('price', e.target.value)} />
             </div>
+            {prop.pricePeriod && (
+              <div className={styles.formGroup}>
+                <label className={styles.formLabel}>Precio por</label>
+                <AdminSelect value={form.pricePeriod} onChange={(val) => set('pricePeriod', val)} options={PRICE_PERIODS} />
+                <span style={{ fontSize: '0.7rem', color: 'var(--gray-500)', marginTop: '0.4rem', display: 'block' }}>
+                  Se muestra en la web y el CRM. No cambia el aviso en MercadoLibre.
+                </span>
+              </div>
+            )}
           </div>
 
           <div className={styles.card}>
